@@ -464,9 +464,10 @@ const DISPLAY = '"Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif'
 const BODY = '"Inter", system-ui, sans-serif';
 
 function animalTextures(text, color) {
-  // Each glyph is drawn on its own with generous tracking, so the thick
-  // outline never fuses neighbouring letters together.
-  const F = 200, PAD = 30, STROKE = 26, TRACK = 34;
+  // Glyphs are packed so their outlines overlap, but each one is outlined and
+  // filled in turn: every letter's dark outline sits on top of its neighbour,
+  // so the word stays one chunky piece while each letter reads on its own.
+  const F = 200, PAD = 30, STROKE = 30, TRACK = -8;
   const mc = document.createElement("canvas").getContext("2d");
   mc.font = `700 ${F}px ${DISPLAY}`;
   const chars = Array.from(text);
@@ -485,8 +486,11 @@ function animalTextures(text, color) {
     ctx.font = `700 ${F}px ${DISPLAY}`;
     ctx.lineJoin = "round"; ctx.lineCap = "round";
     ctx.textBaseline = "alphabetic";
-    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = STROKE; glyphs(ctx, (ch, x, y) => ctx.strokeText(ch, x, y)); }
-    ctx.fillStyle = fill; glyphs(ctx, (ch, x, y) => ctx.fillText(ch, x, y));
+    ctx.lineWidth = STROKE;
+    glyphs(ctx, (ch, x, y) => {
+      if (stroke) { ctx.strokeStyle = stroke; ctx.strokeText(ch, x, y); }
+      ctx.fillStyle = fill; ctx.fillText(ch, x, y);
+    });
   };
   // silhouette (white, tinted per layer via material color)
   const sil = document.createElement("canvas"); sil.width = W; sil.height = H;
