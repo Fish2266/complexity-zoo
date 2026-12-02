@@ -464,22 +464,29 @@ const DISPLAY = '"Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif'
 const BODY = '"Inter", system-ui, sans-serif';
 
 function animalTextures(text, color) {
-  const F = 200, PAD = 34, STROKE = 40;
+  // Each glyph is drawn on its own with generous tracking, so the thick
+  // outline never fuses neighbouring letters together.
+  const F = 200, PAD = 30, STROKE = 26, TRACK = 34;
   const mc = document.createElement("canvas").getContext("2d");
   mc.font = `700 ${F}px ${DISPLAY}`;
+  const chars = Array.from(text);
   const m = mc.measureText(text);
   const asc = Math.ceil(m.actualBoundingBoxAscent || F * 0.74);
   const desc = Math.ceil(m.actualBoundingBoxDescent || 0);
-  const left = Math.ceil(m.actualBoundingBoxLeft || 0);
-  const tw = Math.ceil((m.actualBoundingBoxRight || m.width) + left);
+  const first = mc.measureText(chars[0]), last = mc.measureText(chars[chars.length - 1]);
+  const left = Math.ceil(first.actualBoundingBoxLeft || 0) + STROKE / 2;
+  const xs = []; let cx = 0;
+  chars.forEach((ch, i) => { xs.push(cx); cx += mc.measureText(ch).width + (i < chars.length - 1 ? TRACK : 0); });
+  const lastW = mc.measureText(chars[chars.length - 1]).width;
+  const tw = Math.ceil(xs[xs.length - 1] + Math.max(lastW, last.actualBoundingBoxRight || lastW) + left + STROKE / 2);
   const W = tw + PAD * 2, H = asc + desc + PAD * 2;
+  const glyphs = (ctx, fn) => chars.forEach((ch, i) => fn(ch, PAD + left + xs[i], PAD + asc));
   const draw = (ctx, fill, stroke) => {
     ctx.font = `700 ${F}px ${DISPLAY}`;
     ctx.lineJoin = "round"; ctx.lineCap = "round";
     ctx.textBaseline = "alphabetic";
-    const x = PAD + left, y = PAD + asc;
-    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = STROKE; ctx.strokeText(text, x, y); }
-    ctx.fillStyle = fill; ctx.fillText(text, x, y);
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = STROKE; glyphs(ctx, (ch, x, y) => ctx.strokeText(ch, x, y)); }
+    ctx.fillStyle = fill; glyphs(ctx, (ch, x, y) => ctx.fillText(ch, x, y));
   };
   // silhouette (white, tinted per layer via material color)
   const sil = document.createElement("canvas"); sil.width = W; sil.height = H;
@@ -489,10 +496,6 @@ function animalTextures(text, color) {
   const fctx = fr.getContext("2d");
   const dark = "#" + new THREE.Color(color).multiplyScalar(0.45).getHexString();
   draw(fctx, color, dark);
-  fctx.font = `700 ${F}px ${DISPLAY}`;
-  fctx.lineWidth = STROKE * 0.45; fctx.strokeStyle = color;
-  fctx.strokeText(text, PAD + left, PAD + asc);
-  fctx.fillText(text, PAD + left, PAD + asc);
 
   // find the meatiest spot on the glyphs for a face
   const R = Math.min(asc * 0.32, 70);
@@ -532,7 +535,7 @@ function makeSpecies(pen) {
   const t = animalTextures(c.id, c.color);
   let scale = 2.2 / 200;                // letters stand taller than the fence
   let pw = t.W * scale;
-  if (pw > 7.6) { scale *= 7.6 / pw; pw = 7.6; }
+  if (pw > 8.4) { scale *= 8.4 / pw; pw = 8.4; }
   const ph = t.H * scale;
   const centerY = (t.groundRow - t.H / 2) * scale; // canvas row groundRow sits on y=0
   const geo = new THREE.PlaneGeometry(pw, ph);
@@ -589,7 +592,15 @@ function pickTarget(a) {
 function updateAnimals(dt) {
   for (const a of animals) {
     const p = a.g.position;
-    if (a.state === "idle") { a.t -= dt; if (a.t <= 0) pickTarget(a); }
+    // if the visitor ends up behind the word, spin round so it reads the right way
+    const vx = camera.position.x - p.x, vz = camera.position.z - p.z, vd = Math.hypot(vx, vz) || 1;
+    if ((Math.sin(a.targetYaw) * vx + Math.cos(a.targetYaw) * vz) / vd < -0.2) a.targetYaw += Math.PI;
+    if (a.state === "idle") {
+      let diff = a.targetYaw - a.yaw;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      a.yaw += diff * Math.min(1, dt * 10);
+      a.t -= dt; if (a.t <= 0) pickTarget(a);
+    }
     else {
       const dx = a.tx - p.x, dz = a.tz - p.z, d = Math.hypot(dx, dz);
       if (d < 0.05) { a.state = "idle"; a.t = rr(0.4, 3.5); }
